@@ -25,13 +25,22 @@ zápisy ako `Ami`, `Hmi7`, `F#m`. Prepínač **Slovenské H** mení len zobrazen
 |---|---|---|
 | **Spevník** – prehrávanie piesne v taktoch | `index.html`, `app.js`, `songs/` | funguje |
 | **Učenie** – lekcie, pridávajú sa postupne | `ucenie.html`, `learn.js`, `lessons/*.js` | 1 lekcia |
-| **Tvorba** – z názvu/textu piesne → súbor v `songs/` | `tvorba.html` | kostra, postup sa dohaduje |
+| **Tvorba** – editor piesne (text, posuny, akordy, takty, časti) | `tvorba.html`, `editor.js` | funguje na PC (Chrome/Edge) |
 | **Ladička** – gitara, ukulele, basa, chromatická | `ladicka.html`, `tuner.js` | funguje |
 
 Ladička: detekcia výšky tónu algoritmom YIN (presnosť pod 1 cent), ladenia v poli `TUNINGS`
 v `tuner.js` (nové ladenie = jeden riadok). Ťuknutie na kolík zahrá tón struny a zamkne ju.
 Test bez mikrofónu: `ladicka.html?test=110` (frekvencia v Hz).
 Mikrofón funguje len cez `https` alebo `localhost` – na telefóne cez IP adresu PC nie.
+
+Editor (**Tvorba**): ťuknutie vyberie slabiku/akord, Shift+ťuknutie úsek. Prepisovanie v políčku dole,
+◀ ▶ (Alt+šípky) posun o osminu – susedia sa odsunú po najbližšie voľné miesto, aj cez takty.
+Rozdeliť/Spojiť slabiky, nový riadok, nová časť, zmazanie taktu, späť/znova, prehratie nahrávky
+od vybraného taktu (aj spomalene). Rozpracované úpravy sa držia v prehliadači; **Uložiť** zapíše
+`<id>.js` (a `vsetky.js`) priamo do priečinka – prvýkrát sa vyberie `songs-private` (súkromné) alebo `songs`.
+Pri piesňach z analýzy je tlačidlo **Vložiť správny text**: text sa uloží do `songs-private/<id>.txt`
+a `analyza/analyzuj.py <id>` ho zarovná k nahrávke namiesto prepisu (ručné úpravy sa tým prepíšu,
+predošlá verzia ostane ako `<id>.js.bak`).
 
 Spoločné: `chords.js` (akordy, prstoklady, klaviatúra), `style.css`.
 

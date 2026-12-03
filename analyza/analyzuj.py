@@ -8,7 +8,8 @@ Kroky (medzivýsledky v data/<id>/, pri opakovanom behu sa nepočítajú znova; 
     zvuk     – stiahnutie / prevod na WAV 44,1 kHz
     stopy    – oddelenie spevu od sprievodu (Demucs)
     doby     – doby a začiatky taktov (beat_this)
-    slova    – text a čas každého slova a písmena (WhisperX)
+    slova    – text a čas každého slova a písmena (WhisperX); ak existuje ../songs-private/<id>.txt
+               (správny text vložený v editore), zarovná sa k nahrávke ten namiesto prepisu
     akordy   – akordy zo sprievodu (chroma + skrytý Markovov model, po dobách)
     piesen   – poskladanie do mriežky taktov → ../songs-private/<id>.js
                + nahrávka a sprievod bez spevu (.m4a) na prehrávanie v Spevníku
@@ -18,7 +19,9 @@ Program nikdy nevypisuje text piesne na obrazovku, len štatistiky.
 """
 
 import argparse
+import difflib
 import json
+import re
 import os
 import shutil
 import subprocess
@@ -135,6 +138,69 @@ def step_doby(d, args):
 
 
 # ---------------------------------------------------------------- 4. slová
+def _norm(w):
+    w = unicodedata.normalize("NFC", w.lower())
+    return re.sub(r"[^\w]", "", w)
+
+
+def text_segments(text, segments, dur):
+    """Riadky vloženého textu → segmenty s približným časom podľa prepisu (pre whisperx.align).
+
+    Slová textu sa spárujú so slovami prepisu (difflib); zhodné aj nahradené (zle počuté) slová
+    preberú čas z prepisu, riadok dostane čas od prvého po posledné spárované slovo.
+    Riadky bez spárovaného slova dostanú čas medzi susedmi.
+    """
+    lines = []
+    for raw in text.splitlines():
+        line = re.sub(r"^\s*(R(ef)?\.?\s*\d*\s*:|\d+\.\s+|\[[^\]]*\])\s*", "", raw).strip()  # „Ref:“, „1.“, [Sloha]
+        if line:
+            lines.append(line)
+    uw = [(li, w) for li, l in enumerate(lines) for w in l.split() if _norm(w)]
+    tw = [w for s in segments for w in s.get("words", []) if w.get("start") is not None and _norm(w.get("word", ""))]
+    a, b = [_norm(w) for _, w in uw], [_norm(w["word"]) for w in tw]
+    times = [None] * len(uw)
+    sm = difflib.SequenceMatcher(None, a, b, autojunk=False)
+    same = 0
+    for op, i1, i2, j1, j2 in sm.get_opcodes():
+        if op == "equal":
+            same += i2 - i1
+            for k in range(i2 - i1):
+                times[i1 + k] = (tw[j1 + k]["start"], tw[j1 + k]["end"])
+        elif op == "replace":  # zle počuté slová – rozdeliť čas úseku rovnomerne
+            t0, t1 = tw[j1]["start"], tw[j2 - 1]["end"]
+            n = i2 - i1
+            for k in range(n):
+                times[i1 + k] = (t0 + (t1 - t0) * k / n, t0 + (t1 - t0) * (k + 1) / n)
+    # kúsky = časti riadku; riadok sa delí pri pauze > GAP s, aby okno zarovnania bolo tesné
+    GAP = 2.5
+    chunks = []  # {line, words:[…], s, e}
+    for li in range(len(lines)):
+        cur = None
+        for (wl, w), t in zip(uw, times):
+            if wl != li:
+                continue
+            if cur is None or (t and cur["e"] is not None and t[0] - cur["e"] > GAP):
+                cur = {"line": li, "words": [], "s": None, "e": None}
+                chunks.append(cur)
+            cur["words"].append(w)
+            if t:
+                cur["s"] = t[0] if cur["s"] is None else min(cur["s"], t[0])
+                cur["e"] = t[1] if cur["e"] is None else max(cur["e"], t[1])
+    missing = 0
+    for ci, c in enumerate(chunks):  # bez času – medzi susedov
+        if c["s"] is None:
+            missing += 1
+            prev = next((chunks[k]["e"] for k in range(ci - 1, -1, -1) if chunks[k]["e"] is not None), 0.0)
+            nxt = next((chunks[k]["s"] for k in range(ci + 1, len(chunks)) if chunks[k]["s"] is not None), dur)
+            c["s"], c["e"] = prev, max(prev + 0.5, nxt)
+    segs = [{"text": " ".join(c["words"]), "start": max(0.0, c["s"] - 0.4), "end": min(dur, c["e"] + 0.4)}
+            for c in chunks]
+    line_of = [c["line"] for c in chunks]
+    stats = {"riadkov": len(lines), "slov": len(uw), "zhoda_%": round(100 * same / max(1, len(uw))),
+             "bez_casu": missing}
+    return segs, line_of, stats
+
+
 def step_slova(d, args):
     import torch  # noqa: F401 – načíta knižnice CUDA skôr ako WhisperX
     import whisperx
@@ -142,22 +208,38 @@ def step_slova(d, args):
     find_ffmpeg()
     dev = device()
     audio = whisperx.load_audio(str(d / "spev.wav"))
-    try:
-        model = whisperx.load_model(args.whisper, dev, compute_type="float16" if dev == "cuda" else "int8",
-                                    language=args.jazyk)
-        result = model.transcribe(audio, batch_size=4, language=args.jazyk)
-    except Exception as e:  # málo pamäte na grafickej karte → procesor
-        say(f"  grafická karta zlyhala ({type(e).__name__}), skúšam procesor…")
-        dev = "cpu"
-        model = whisperx.load_model(args.whisper, dev, compute_type="int8", language=args.jazyk)
-        result = model.transcribe(audio, batch_size=4, language=args.jazyk)
-    del model
-    free_gpu()
+    cache = d / "prepis.json"  # surový prepis so zarovnaním slov (obsahuje text – nikdy nevypisovať)
+    if cache.exists() and "slova" not in args.znova:
+        aligned = load_json(cache)
+    else:
+        try:
+            model = whisperx.load_model(args.whisper, dev, compute_type="float16" if dev == "cuda" else "int8",
+                                        language=args.jazyk)
+            result = model.transcribe(audio, batch_size=4, language=args.jazyk)
+        except Exception as e:  # málo pamäte na grafickej karte → procesor
+            say(f"  grafická karta zlyhala ({type(e).__name__}), skúšam procesor…")
+            dev = "cpu"
+            model = whisperx.load_model(args.whisper, dev, compute_type="int8", language=args.jazyk)
+            result = model.transcribe(audio, batch_size=4, language=args.jazyk)
+        del model
+        free_gpu()
+        align_model, meta = whisperx.load_align_model(language_code=args.jazyk, device=dev)
+        aligned = whisperx.align(result["segments"], align_model, meta, audio, dev, return_char_alignments=True)
+        del align_model
+        free_gpu()
+        save_json(cache, {"segments": aligned["segments"]})
 
-    align_model, meta = whisperx.load_align_model(language_code=args.jazyk, device=dev)
-    aligned = whisperx.align(result["segments"], align_model, meta, audio, dev, return_char_alignments=True)
-    del align_model
-    free_gpu()
+    txt = OUT_DIR / f"{args.id}.txt"
+    if txt.exists():  # správny text z editora → zarovnať ten
+        segs, line_of, stats = text_segments(txt.read_text(encoding="utf-8"), aligned["segments"], len(audio) / 16000)
+        align_model, meta = whisperx.load_align_model(language_code=args.jazyk, device=dev)
+        aligned = whisperx.align(segs, align_model, meta, audio, dev, return_char_alignments=True)
+        del align_model
+        free_gpu()
+        say(f"  vložený text: {stats['riadkov']} riadkov, {stats['slov']} slov, "
+            f"{stats['zhoda_%']} % slov sa zhoduje s prepisom, {stats['bez_casu']} úsekov bez času z prepisu")
+    else:
+        line_of = list(range(len(aligned["segments"])))
 
     # slová so zoznamom písmen a ich časov; riadky = segmenty prepisu
     words = []
@@ -166,6 +248,8 @@ def step_slova(d, args):
         ci = 0
         for w in seg.get("words", []):
             text = w.get("word", "").strip()
+            if not _norm(text):  # „♪“ a iné symboly bez písmen – artefakt prepisu, nie spev
+                continue
             wc = []
             for ch in text:
                 while ci < len(chars) and chars[ci]["char"] != ch:
@@ -175,7 +259,7 @@ def step_slova(d, args):
                     ci += 1
                 else:
                     wc.append({"c": ch, "s": None})
-            words.append({"w": text, "s": w.get("start"), "e": w.get("end"), "seg": si, "chars": wc})
+            words.append({"w": text, "s": w.get("start"), "e": w.get("end"), "seg": line_of[si], "chars": wc})
     save_json(d / "slova.json", words)
     timed = sum(1 for w in words if w["s"] is not None)
     say(f"  {len(words)} slov v {len(aligned['segments'])} riadkoch, s časom {timed} ({dev})")
@@ -373,6 +457,13 @@ def step_piesen(d, args):
     meter = int(np.bincount(counts).argmax()) if len(counts) else 4
     if meter not in (2, 3, 4, 6):
         meter = 4
+    # Detektor niekedy dá začiatok taktu každé 2 doby (takty sa potom javia „dvakrát rýchlejšie“).
+    # Doby sú spoľahlivé, metrum je v piesni stále → začiatky taktov = každá meter-tá doba,
+    # s fázou, na ktorej sa detektor zhoduje najčastejšie.
+    phase = int(np.bincount(bidx % meter, minlength=meter).argmax())
+    irregular = int(np.sum(counts != meter))
+    down = beats[phase::meter]
+    bidx = np.searchsorted(beats, down - 1e-3)
     spb = 2
     spm = meter * spb
 
@@ -499,6 +590,9 @@ def step_piesen(d, args):
     }
     OUT_DIR.mkdir(exist_ok=True)
     song["audio"] = export_audio(d, args.id)
+    out = OUT_DIR / f"{args.id}.js"
+    if out.exists():  # predošlá verzia (napr. s ručnými úpravami z editora)
+        shutil.copyfile(out, OUT_DIR / f"{args.id}.js.bak")
     js = ("// Vygenerované programom analyza/analyzuj.py – súkromné, nepatrí do gitu.\n"
           "window.SONGS = window.SONGS || [];\nwindow.SONGS.push(" + json.dumps(song, ensure_ascii=False, indent=1) + ");\n")
     (OUT_DIR / f"{args.id}.js").write_text(js, encoding="utf-8")
@@ -512,6 +606,7 @@ def step_piesen(d, args):
         "slabik": syl_count, "zlucene_slabiky": syl_count - len(taken),
         "slov_bez_casu": sum(1 for w in words if w["s"] is None),
         "tempo_rozptyl_%": round(float(np.std(np.diff(beats)) / ibi * 100), 1),
+        "opravene_nepravidelne_takty": irregular,
     }
     save_json(d / "report.json", report)
     say("  " + json.dumps(report, ensure_ascii=False))
@@ -546,6 +641,20 @@ def main():
 
     d = DATA / args.id
     d.mkdir(parents=True, exist_ok=True)
+    # názov a interpret sa pamätajú – pri ďalšom behu ich netreba zadávať
+    meta = load_json(d / "meta.json") if (d / "meta.json").exists() else {}
+    old_js = OUT_DIR / f"{args.id}.js"
+    if not meta and old_js.exists():  # staršie behy: z hotového súboru piesne
+        m = re.search(r'"title": (".*?"),\s*"artist": (".*?")', old_js.read_text(encoding="utf-8"))
+        if m:
+            meta = {"nazov": json.loads(m.group(1)), "interpret": json.loads(m.group(2))}
+    args.nazov = args.nazov or meta.get("nazov")
+    args.interpret = args.interpret or meta.get("interpret")
+    save_json(d / "meta.json", {k: v for k, v in (("nazov", args.nazov), ("interpret", args.interpret)) if v})
+    txt = OUT_DIR / f"{args.id}.txt"
+    if txt.exists() and (d / "slova.json").exists() and txt.stat().st_mtime > (d / "slova.json").stat().st_mtime:
+        say("[slova] vložený text je novší – zarovnám ho k nahrávke")
+        (d / "slova.json").unlink()
     outputs = {"zvuk": "piesen.wav", "stopy": "spev.wav", "doby": "doby.json", "slova": "slova.json",
                "akordy": "akordy.json", "piesen": None}
     for step in STEPS:

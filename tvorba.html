@@ -11,26 +11,93 @@
 <meta name="theme-color" content="#111214">
 <script src="pwa.js" defer></script>
 </head>
-<body class="plain">
+<body class="editor">
 <header class="top">
   <nav class="nav"><a href="index.html">Spevník</a><a href="ucenie.html">Učenie</a><a href="tvorba.html" class="act">Tvorba</a><a href="ladicka.html">Ladička</a></nav>
+  <div class="song">
+    <select id="songSel" aria-label="Pieseň na úpravu"></select>
+    <div id="meta" class="meta"></div>
+  </div>
+  <div class="opts">
+    <button id="textBtn" class="chip" hidden>Vložiť správny text…</button>
+    <button id="helpBtn" class="chip">Ako na to</button>
+    <button id="saveBtn" class="chip save">Uložiť</button>
+  </div>
 </header>
 
-<main class="page">
-  <h1>Tvorba piesne</h1>
-  <p class="lead">Z názvu piesne alebo vloženého textu s akordmi vznikne pieseň rozdelená do taktov.</p>
+<div id="draftBar" class="ed-bar" hidden>
+  Obnovené neuložené úpravy z minula. <button id="draftDrop">Zahodiť ich</button>
+</div>
 
-  <!-- Kostra modulu: postup je návrh, jednotlivé kroky pribudnú po dohode. -->
-  <ol class="steps">
-    <li><b>Zdroj</b> – názov piesne (agent nájde text, akordy a tempo) alebo vložený text s akordmi nad riadkami.</li>
-    <li><b>Zápis akordov</b> – B = h, alebo B = b. Rozpozná sa zo zdroja, dá sa opraviť.</li>
-    <li><b>Takt a tempo</b> – 4/4, 3/4…; tempo sa dá zistiť ťukaním do rytmu pri počúvaní.</li>
-    <li><b>Rozdelenie do taktov</b> – kde začína takt, na ktorú dobu padne slabika a zmena akordu.</li>
-    <li><b>Rytmus brnkania</b> – výber vzoru (↓ ↓↑ ↑↓↑…) pre celú pieseň alebo časť.</li>
-    <li><b>Kontrola</b> – prehratie s metronómom, úpravy, uloženie do spevníka.</li>
-  </ol>
+<main id="sheet" class="ed-sheet"></main>
 
-  <div class="soon-box">Modul sa pripravuje. Spôsob tvorby ešte dolaďujeme.</div>
-</main>
+<footer class="ed-tools">
+  <div class="ed-row" id="itemTools">
+    <span id="selInfo" class="ed-info">Ťukni na slabiku alebo akord.</span>
+    <input id="txt" class="ed-txt" autocomplete="off" spellcheck="false" hidden>
+    <span id="chordChips" class="ed-chips" hidden></span>
+    <button id="moveL" title="Posunúť doľava o osminu (Alt+←)" disabled>◀</button>
+    <button id="moveR" title="Posunúť doprava o osminu (Alt+→)" disabled>▶</button>
+    <button id="splitB" title="Rozdeliť slabiku na mieste kurzora, druhá časť ide na ďalšiu osminu" hidden>Rozdeliť</button>
+    <button id="joinB" title="Spojiť s nasledujúcou slabikou" hidden>Spojiť</button>
+    <button id="clearB" title="Zmazať (Delete)" disabled>Zmazať</button>
+  </div>
+  <div class="ed-row">
+    <button id="brB" title="Začať nový riadok týmto taktom" disabled>Nový riadok</button>
+    <button id="secB" title="Začať novú časť (sloha, refrén…) týmto taktom" disabled>Nová časť</button>
+    <button id="delM" title="Zmazať celý takt" disabled>Zmazať takt</button>
+    <button id="addM" title="Vložiť prázdny takt za tento" disabled>Vložiť takt</button>
+    <span class="ed-gap"></span>
+    <button id="undoB" title="Späť (Ctrl+Z)" disabled>↶</button>
+    <button id="redoB" title="Znova (Ctrl+Y)" disabled>↷</button>
+    <select id="rate" title="Rýchlosť nahrávky">
+      <option value="1">100 %</option><option value="0.85">85 %</option>
+      <option value="0.7">70 %</option><option value="0.55">55 %</option>
+    </select>
+    <button id="playB" class="ed-play" title="Prehrať nahrávku od vybraného taktu (medzerník)">▶</button>
+  </div>
+</footer>
+
+<dialog id="textDlg" class="chord-dlg ed-dlg">
+  <form method="dialog" class="dlg-in">
+    <div class="dlg-head"><h3>Správny text piesne</h3></div>
+    <p class="ed-hint">Vlož celý text tak, ako sa spieva – riadok po riadku, opakovaný refrén vypíš znova.
+      Uloží sa do priečinka <code>songs-private</code> (len v tomto počítači) a program ho zarovná k nahrávke.</p>
+    <textarea id="textArea" rows="14" spellcheck="false"></textarea>
+    <p class="ed-hint">Potom spusti v PowerShelli v priečinku <code>analyza</code>:</p>
+    <pre id="textCmd" class="ed-cmd"></pre>
+    <p class="ed-hint warn">Zarovnanie vytvorí pieseň nanovo – ručné úpravy z editora sa prepíšu
+      (predošlá verzia ostane ako <code>.js.bak</code>). Najprv text, potom ručné úpravy.</p>
+    <div class="ed-dlg-btns">
+      <button value="cancel">Zrušiť</button>
+      <button id="textSave" value="save" class="save">Uložiť text</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="helpDlg" class="chord-dlg ed-dlg">
+  <form method="dialog" class="dlg-in">
+    <div class="dlg-head"><h3>Ako upravovať</h3><button class="dlg-close" aria-label="Zavrieť">✕</button></div>
+    <ul class="ed-help">
+      <li><b>Ťuknutie</b> na slabiku / akord ho vyberie, <b>Shift+ťuknutie</b> vyberie úsek.</li>
+      <li><b>Prepísanie:</b> píš do políčka dole. Enter = ďalšia slabika.</li>
+      <li><b>◀ ▶</b> (Alt+šípky) posunú výber o osminu; susedné slabiky sa odsunú až po najbližšie voľné miesto,
+        aj cez hranicu taktu. Na posun celého riadku vyber celý úsek.</li>
+      <li><b>Rozdeliť</b> – rozdelí slabiku na mieste kurzora v políčku, druhá časť ide na ďalšiu osminu.
+        <b>Spojiť</b> – pripojí nasledujúcu slabiku.</li>
+      <li><b>Akord:</b> vyber políčko v riadku akordov a napíš názov alebo ťukni na návrh. Prázdne = akord pokračuje.</li>
+      <li><b>Šípky</b> menia výber, ↑ ↓ prepína riadok akordov / textu, <b>Delete</b> maže,
+        <b>Ctrl+Z / Ctrl+Y</b> späť / znova, <b>medzerník</b> prehrá nahrávku od vybraného taktu.</li>
+      <li><b>Názov časti</b> zmeníš ťuknutím na nadpis.</li>
+      <li><b>Uložiť</b> zapíše súbor piesne – prvýkrát vyber priečinok <code>songs-private</code>
+        (alebo <code>songs</code> pri verejných piesňach). Rozpracované úpravy sa priebežne držia v prehliadači.</li>
+    </ul>
+  </form>
+</dialog>
+
+<script src="chords.js"></script>
+<script src="songs/tancuj-tancuj.js"></script>
+<script src="songs-private/vsetky.js" onerror="this.remove()"></script>
+<script src="editor.js"></script>
 </body>
 </html>
