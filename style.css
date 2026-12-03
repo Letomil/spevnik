@@ -46,6 +46,12 @@ body {
   display: flex; gap: 6px; align-items: center; background: var(--card); cursor: pointer;
 }
 
+.chip.src select {
+  font: inherit; font-size: inherit; font-weight: 600; color: var(--fg); background: transparent;
+  border: 0; padding: 0; cursor: pointer;
+}
+.chip[hidden] { display: none; }
+
 /* ---------- notový list ---------- */
 main { padding: 4px 16px; }
 .note { font-size: .8rem; color: var(--muted); margin: 10px 0 0; }

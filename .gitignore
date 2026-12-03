@@ -1,1 +1,6 @@
 .claude/
+# analýza piesní: prostredie, modely a nahrávky (autorské práva) mimo git
+analyza/.venv/
+analyza/data/
+analyza/models/
+songs-private/

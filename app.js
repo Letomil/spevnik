@@ -2,6 +2,8 @@
 // Spevník v taktoch – prototyp prehrávača.
 // Pieseň = sekcie → riadky → takty; takt = mriežka slotov (doby × delenie doby).
 // Pozícia prehrávania sa počíta v dobách od začiatku piesne (odpočet je pred nulou).
+// Hodiny: metronóm (AudioContext), alebo nahrávka piesne – vtedy sa pozícia odvodzuje
+// z času nahrávky cez zmerané časy dôb (song.timing.beats).
 
 const ICON = { D: "↓", U: "↑", x: "×" };
 const STRUM_CLASS = { D: "d", U: "u", x: "x" };
@@ -22,6 +24,7 @@ const st = {
   measures: [], chordAt: [], strumAt: [], changes: [],
   totalBeats: 0, bpm: 80,
   playing: false, pos: 0, t0: 0, countInEnd: 0, nextSlot: 0,
+  src: "metro", beatT: null, recRunning: false,
   timer: 0, raf: 0, curM: -1, scroll: false, nowCells: [], nowKey: null, nextTxt: null,
   opts: { click: true, strum: false, countIn: true, useH: true },
 };
@@ -32,6 +35,9 @@ function chordLabel(raw) {
   return ch ? Chords.label(ch) : raw || "–";
 }
 let ac = null, noise = null, wakeLock = null;
+const rec = new Audio(); // nahrávka piesne (ak ju pieseň má)
+rec.preload = "auto";
+rec.preservesPitch = true; // spomalenie bez zmeny výšky tónu
 
 // ---------- úložisko (nepovinné, môže zlyhať) ----------
 function load(key, def) {
@@ -137,6 +143,12 @@ function build(song) {
   }
 
   st.totalBeats = st.measures.length * st.bpmeas;
+  st.beatT = beatTimes(song);
+  const srcs = st.beatT && song.audio ? song.audio : {};
+  $("srcBox").hidden = !Object.keys(srcs).length;
+  for (const o of $("srcSel").options) o.disabled = o.value !== "metro" && !srcs[o.value];
+  const want = load("src:" + song.id, srcs.full ? "full" : "metro");
+  setSrc(want === "metro" || srcs[want] ? want : "metro");
   const beats = $("beats");
   beats.textContent = "";
   for (let b = 0; b < st.bpmeas; b++) beats.append(el("span", b === 0 ? "one" : null, String(b + 1)));
@@ -147,7 +159,58 @@ function build(song) {
 
 // ---------- zvuk ----------
 const secPerBeat = () => 60 / st.bpm;
-const beatNow = () => (st.playing ? (ac.currentTime - st.t0) / secPerBeat() : st.pos);
+const recMode = () => st.src !== "metro";
+const recRate = () => st.bpm / (st.song.bpm || st.bpm);
+function beatNow() {
+  if (!st.playing) return st.pos;
+  return recMode() ? recBeat(rec.currentTime) : (ac.currentTime - st.t0) / secPerBeat();
+}
+
+// Časy dôb v nahrávke (+ koniec poslednej) – zo song.timing; bez nich nahrávka nejde.
+function beatTimes(song) {
+  const tm = song.timing;
+  if (!tm || !tm.end) return null;
+  if (tm.beats && tm.beats.length === st.totalBeats) return [...tm.beats, tm.end];
+  const ms = tm.measureStarts;
+  if (!ms || ms.length !== st.measures.length) return null;
+  const out = [];
+  ms.forEach((t0, i) => {
+    const t1 = i + 1 < ms.length ? ms[i + 1] : tm.end;
+    for (let b = 0; b < st.bpmeas; b++) out.push(t0 + ((t1 - t0) * b) / st.bpmeas);
+  });
+  return [...out, tm.end];
+}
+
+// čas v nahrávke (s) → pozícia v dobách; medzi dobami lineárne, mimo piesne podľa krajnej doby
+function recBeat(t) {
+  const B = st.beatT, n = B.length - 1;
+  if (t < B[0]) return (t - B[0]) / (B[1] - B[0]);
+  if (t >= B[n]) return n + (t - B[n]) / (B[n] - B[n - 1]);
+  let lo = 0, hi = n;
+  while (hi - lo > 1) { const m = (lo + hi) >> 1; if (B[m] <= t) lo = m; else hi = m; }
+  return lo + (t - B[lo]) / (B[lo + 1] - B[lo]);
+}
+
+// pozícia v dobách → čas v nahrávke (s)
+function recTime(b) {
+  const B = st.beatT, n = B.length - 1;
+  const i = Math.max(0, Math.min(n - 1, Math.floor(b)));
+  return B[i] + (b - i) * (B[i + 1] - B[i]);
+}
+
+function setSrc(v) {
+  const was = st.playing;
+  pause();
+  st.src = v;
+  $("srcSel").value = v;
+  if (recMode()) {
+    const url = st.song.audio[v];
+    if (!rec.src.endsWith(url)) rec.src = url;
+  } else rec.removeAttribute("src");
+  save("src:" + st.song.id, v);
+  setTempo(st.bpm); // obmedzenie tempa pre nahrávku
+  if (was) play();
+}
 
 function ensureAudio() {
   if (!ac) {
@@ -190,14 +253,19 @@ function schedule() {
   const until = ac.currentTime + LOOKAHEAD;
   const end = st.totalBeats * st.spb;
   const songStart = st.countInEnd * st.spb;
+  if (recMode() && !st.recRunning) return; // nahrávka sa ešte rozbieha
+  const slotTime = recMode()
+    ? (g) => ac.currentTime + (recTime(g / st.spb) - rec.currentTime) / rec.playbackRate
+    : (g) => st.t0 + (g / st.spb) * secPerBeat();
   for (;;) {
     const g = st.nextSlot;
-    const t = st.t0 + (g / st.spb) * secPerBeat();
+    const t = slotTime(g);
     if (t > until || g >= end) break;
     st.nextSlot++;
     if (t < ac.currentTime - 0.02) continue;
-    if (g % st.spb === 0 && (st.opts.click || g < songStart)) click(t, mod(g / st.spb, st.bpmeas) === 0);
-    if (st.opts.strum && g >= songStart) strumSound(t, st.strumAt[g]);
+    const at = Math.max(t, ac.currentTime); // tesne zmeškaný úder zahrať hneď
+    if (g % st.spb === 0 && (st.opts.click || g < songStart)) click(at, mod(g / st.spb, st.bpmeas) === 0);
+    if (st.opts.strum && g >= songStart) strumSound(at, st.strumAt[g]);
   }
 }
 
@@ -208,8 +276,13 @@ function play() {
   if (start >= st.totalBeats) start = 0;
   const lead = st.opts.countIn ? st.bpmeas : 0;
   st.countInEnd = start;
-  st.t0 = ac.currentTime + 0.1 - (start - lead) * secPerBeat();
   st.nextSlot = (start - lead) * st.spb;
+  if (recMode()) {
+    st.recRunning = false;
+    rec.playbackRate = recRate();
+    rec.currentTime = Math.max(0, recTime(start - lead));
+    rec.play().catch(() => {}); // chyba nahrávky → udalosť "error"
+  } else st.t0 = ac.currentTime + 0.1 - (start - lead) * secPerBeat();
   st.playing = true;
   st.scroll = true; // pri štarte vždy ukázať aktuálny takt
   st.timer = setInterval(schedule, 25);
@@ -224,6 +297,8 @@ function pause() {
   if (!st.playing) return;
   st.pos = Math.max(beatNow(), st.countInEnd);
   st.playing = false;
+  st.recRunning = false;
+  rec.pause();
   clearInterval(st.timer);
   cancelAnimationFrame(st.raf);
   setAwake(false);
@@ -255,13 +330,19 @@ function frame() {
 
 function setTempo(v) {
   const b = st.playing ? beatNow() : 0;
-  st.bpm = Math.max(30, Math.min(220, v));
-  if (st.playing) st.t0 = ac.currentTime - b * secPerBeat();
+  let lo = 30, hi = 220;
+  if (recMode() && st.song.bpm) { lo = Math.round(st.song.bpm * 0.5); hi = Math.round(st.song.bpm * 1.5); }
+  st.bpm = Math.max(lo, Math.min(hi, v));
+  if (recMode()) rec.playbackRate = recRate();
+  else if (st.playing) st.t0 = ac.currentTime - b * secPerBeat();
   save("bpm:" + st.song.id, st.bpm);
   showTempo();
 }
 
-function showTempo() { $("bpm").textContent = st.bpm; }
+function showTempo() {
+  $("bpm").textContent = st.bpm;
+  $("bpm").title = recMode() ? `nahrávka na ${Math.round(recRate() * 100)} %` : "";
+}
 
 async function setAwake(on) {
   try {
@@ -360,6 +441,15 @@ function init() {
   $("optH").addEventListener("change", () => { Chords.setH(st.opts.useH); relabelChords(); });
 
   $("playBtn").addEventListener("click", () => (st.playing ? pause() : play()));
+  $("srcSel").addEventListener("change", (e) => setSrc(e.target.value));
+  rec.addEventListener("playing", () => { if (st.playing) st.recRunning = true; });
+  rec.addEventListener("waiting", () => { st.recRunning = false; });
+  rec.addEventListener("ended", () => { if (st.playing) stop(); });
+  rec.addEventListener("error", () => {
+    if (!recMode()) return;
+    setSrc("metro");
+    $("meta").textContent += " · nahrávka sa nenačítala";
+  });
   $("curChord").addEventListener("click", () => showChord($("curChord").dataset.chord));
   $("nextChord").addEventListener("click", (e) => { if (e.target.dataset.chord) showChord(e.target.dataset.chord); });
   const dlg = $("chordDlg");

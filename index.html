@@ -19,6 +19,12 @@
     <div id="meta" class="meta"></div>
   </div>
   <div class="opts">
+    <label class="chip src" id="srcBox" hidden title="Čo znie pri prehrávaní">Zvuk
+      <select id="srcSel" aria-label="Zvuk pri prehrávaní">
+        <option value="metro">metronóm</option>
+        <option value="full">nahrávka</option>
+        <option value="karaoke">nahrávka bez spevu</option>
+      </select></label>
     <label class="chip"><input type="checkbox" id="optClick"> Metronóm</label>
     <label class="chip"><input type="checkbox" id="optStrum"> Zvuk brnkania</label>
     <label class="chip"><input type="checkbox" id="optCount"> Odpočet</label>
@@ -60,6 +66,8 @@
 
 <script src="chords.js"></script>
 <script src="songs/tancuj-tancuj.js"></script>
+<!-- súkromné piesne z analýzy nahrávok (len lokálne, mimo git) -->
+<script src="songs-private/vsetky.js" onerror="this.remove()"></script>
 <script src="app.js"></script>
 </body>
 </html>

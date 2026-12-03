@@ -94,6 +94,11 @@ Každý takt má `beatsPerMeasure × slotsPerBeat` slotov (pri 4/4 v osminách =
   `H` = h, `B` = b. Pri `"intl"` sa `H` tiež prečíta ako h. **Pole treba vyplniť podľa
   zdroja, inak sa akord `B` prečíta zle (h verzus b).**
 
+- `audio` (nepovinné): `{ full: "cesta.m4a", karaoke: "cesta-sprievod.m4a" }` – nahrávka a sprievod
+  bez spevu. Spolu s `timing` (`beats` = čas každej doby v nahrávke, `measureStarts`, `end`)
+  umožní prehrávať pieseň s nahrávkou: kurzor ide podľa nahrávky, tempo ju spomalí bez zmeny
+  výšky tónu (50–150 %). Vyrába ich `analyza/analyzuj.py`; súbory sú len v `songs-private/`.
+
 Formát je zámerne jednoduchý a explicitný – má ho vedieť vyrobiť aj agent, aj človek ručne.
 
 ## Spracovanie: v aplikácii, alebo vopred?
