@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="sk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ladička</title>
+<link rel="stylesheet" href="style.css">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="theme-color" content="#111214">
+<script src="pwa.js" defer></script>
+</head>
+<body class="plain">
+<header class="top">
+  <nav class="nav"><a href="index.html">Spevník</a><a href="ucenie.html">Učenie</a><a href="tvorba.html">Tvorba</a><a href="ladicka.html" class="act">Ladička</a></nav>
+</header>
+
+<main class="page tuner">
+  <div class="tn-top">
+    <select id="tuning" aria-label="Ladenie"></select>
+    <div class="a4">
+      <button id="a4down" aria-label="Znížiť referenčné A">−</button>
+      <span>A4 = <b id="a4">440</b> Hz</span>
+      <button id="a4up" aria-label="Zvýšiť referenčné A">+</button>
+    </div>
+  </div>
+
+  <div id="gaugeBox" class="gauge"></div>
+  <div class="readout">
+    <div class="tn-note"><span id="tnNote">–</span><sub id="tnOct"></sub></div>
+    <div id="tnInfo" class="tn-info">Ťukni na „Spustiť ladičku“</div>
+    <div id="tnHz" class="tn-hz"></div>
+  </div>
+
+  <div class="tn-ctl">
+    <button id="tnStart" class="tn-start">🎤 Spustiť ladičku</button>
+    <button id="tnAuto" class="tn-auto act">Automaticky</button>
+  </div>
+
+  <div id="head" class="head"></div>
+  <p class="tn-hint">Ťukni na kolík – zaznie tón struny a ladička sa na ňu zamkne.
+    Ďalšie ťuknutie alebo „Automaticky“ zámok zruší. Naladená struna zezelenie.</p>
+</main>
+
+<script src="chords.js"></script>
+<script src="tuner.js"></script>
+</body>
+</html>

@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="sk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Učenie hudby</title>
+<link rel="stylesheet" href="style.css">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="theme-color" content="#111214">
+<script src="pwa.js" defer></script>
+</head>
+<body class="plain">
+<header class="top">
+  <nav class="nav"><a href="index.html">Spevník</a><a href="ucenie.html" class="act">Učenie</a><a href="tvorba.html">Tvorba</a><a href="ladicka.html">Ladička</a></nav>
+</header>
+
+<main class="page">
+  <div id="lessons" class="lessons" role="tablist" aria-label="Lekcie"></div>
+  <div id="lesson"></div>
+</main>
+
+<script src="chords.js"></script>
+<script src="learn.js"></script>
+<script src="lessons/kruh.js"></script>
+<script>Learn.start();</script>
+</body>
+</html>

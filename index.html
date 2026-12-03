@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="sk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Spevník v taktoch</title>
+<link rel="stylesheet" href="style.css">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="theme-color" content="#111214">
+<script src="pwa.js" defer></script>
+</head>
+<body>
+<header class="top">
+  <nav class="nav"><a href="index.html" class="act">Spevník</a><a href="ucenie.html">Učenie</a><a href="tvorba.html">Tvorba</a><a href="ladicka.html">Ladička</a></nav>
+  <div class="song">
+    <select id="songSel" aria-label="Pieseň"></select>
+    <div id="meta" class="meta"></div>
+  </div>
+  <div class="opts">
+    <label class="chip"><input type="checkbox" id="optClick"> Metronóm</label>
+    <label class="chip"><input type="checkbox" id="optStrum"> Zvuk brnkania</label>
+    <label class="chip"><input type="checkbox" id="optCount"> Odpočet</label>
+    <label class="chip" title="Zobrazovať H namiesto B a B namiesto Bb"><input type="checkbox" id="optH"> Slovenské H</label>
+  </div>
+</header>
+
+<main id="sheet"></main>
+
+<div id="countin" class="countin" hidden></div>
+
+<footer class="hud">
+  <div id="beats" class="beats"></div>
+  <div class="now">
+    <div id="curChord" class="cur">–</div>
+    <div id="nextChord" class="next"></div>
+  </div>
+  <div class="ctrl">
+    <div class="tempo">
+      <button id="slower" aria-label="Pomalšie">−</button>
+      <span><b id="bpm">80</b><small>BPM</small></span>
+      <button id="faster" aria-label="Rýchlejšie">+</button>
+    </div>
+    <button id="playBtn" class="play" aria-label="Prehrať">▶</button>
+  </div>
+</footer>
+
+<dialog id="chordDlg" class="chord-dlg">
+  <div class="dlg-in">
+    <div class="dlg-head">
+      <h3 id="dlgName"></h3>
+      <span id="dlgNotes" class="dlg-notes"></span>
+      <button id="dlgClose" class="dlg-close" aria-label="Zavrieť">✕</button>
+    </div>
+    <figure><figcaption>Gitara</figcaption><div id="dlgGuitar"></div></figure>
+    <figure><figcaption>Klavír</figcaption><div id="dlgPiano"></div></figure>
+  </div>
+</dialog>
+
+<script src="chords.js"></script>
+<script src="songs/tancuj-tancuj.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

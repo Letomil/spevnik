@@ -1,0 +1,21 @@
+{
+  "name": "Spevník v taktoch",
+  "short_name": "Spevník",
+  "description": "Spevník rozdelený do taktov, učenie hudby a ladička.",
+  "lang": "sk",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#111214",
+  "theme_color": "#111214",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Ladička", "url": "./ladicka.html" },
+    { "name": "Učenie", "url": "./ucenie.html" }
+  ]
+}
