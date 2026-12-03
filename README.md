@@ -44,6 +44,17 @@ Lekcia **Čo spolu znie**: kvintový kruh (dur vonku, mol vnútri). Vybraná tó
 tvoria „rodinu“ akordov (I, IV, V, ii, iii, vi), šípky ukazujú ťah V → I a IV → I.
 Klaviatúra ukazuje tóny stupnice, vybraný akord a dá sa na nej hrať.
 
+## Kde appka beží
+
+**https://letomil.github.io/spevnik/** (GitHub Pages z vetvy `main`, repozitár
+`Letomil/spevnik`, verejný). V Chrome na telefóne: menu ⋮ → *Pridať na plochu* –
+otvorí sa ako samostatná appka, funguje aj bez signálu.
+
+Aktualizácia = `git push` do `main`; GitHub stránku zostaví do minúty. Pri novom súbore
+ho doplň do zoznamu `FILES` v `sw.js` a zvýš číslo v `CACHE`, aby fungoval aj offline.
+
+Piesne s autorsky chránenými textami **nepatria do verejného repozitára**.
+
 ## Spustenie prototypu
 
 Otvoriť `index.html` v prehliadači (stačí dvojklik, netreba server).
